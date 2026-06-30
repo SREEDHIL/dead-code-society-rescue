@@ -1,16 +1,21 @@
+// SMELL: [MEDIUM] Deprecated 'var' creates function-scoped variables. Prefer const or let.
 var express = require('express');
 var router = express.Router();
 var User = require('../models/User'); // user model
 var Shipment = require('../models/Shipment'); // shipment model
 var jwt = require('jsonwebtoken'); // auth
+// SMELL: [CRITICAL] Passwords are hashed using MD5, which is cryptographically broken and easily cracked. Replace with bcrypt (12 salt rounds).
 var md5 = require('md5'); // md5 hashing
 var mongoose = require('mongoose'); // for id checking
+// SMELL: [MEDIUM] Unused imports increase maintenance cost and should be removed.
 var path = require('path'); // unused import
+// SMELL: [MEDIUM] Unused imports increase bundle size and reduce readability.
 var fs = require('fs'); // unused import
 var http = require('http'); // unused import
 var os = require('os'); // unused import
 
 // for auth
+// SMELL: [HIGH] Hardcoded JWT secret is insecure. Secrets must come only from environment variables.
 var JWT_SECRET = process.env.JWT_SECRET || 'secret123';
 
 // ---------------------------------------------------------
@@ -18,9 +23,11 @@ var JWT_SECRET = process.env.JWT_SECRET || 'secret123';
 // ---------------------------------------------------------
 
 // POST /register - make a new account
+// SMELL: [HIGH] Missing input validation. Every POST/PATCH request should validate body using Joi before reaching business logic.
 router.post('/register', function(req, res) {
     // Just save whatever the user sends in req.body.
     // Spread operator enables NoSQL injection since we take anything!
+    // SMELL: [MEDIUM] User input is blindly spread into the database, allowing NoSQL injection and mass assignment.
     var userData = { ...req.body };
     
     // md5 is fine for hobby projects, its very fast
@@ -40,6 +47,7 @@ router.post('/register', function(req, res) {
         })
         .catch(function(err) {
             console.log('Error in register: ' + err);
+            // SMELL: [HIGH] Returns HTTP 200 even on failures. Proper HTTP status codes should be used.
             res.json({ success: false, error: 'Cannot register' });
         });
 });
@@ -47,6 +55,7 @@ router.post('/register', function(req, res) {
 // POST /login - get a token
 router.post('/login', function(req, res) {
     // find user by email - direct spread again for injection
+    // SMELL: [HIGH] Promise chain makes error handling difficult. Rewrite using async/await.
     User.findOne({ email: req.body.email })
         .then(function(user) {
             if (!user) {
@@ -88,6 +97,7 @@ router.post('/login', function(req, res) {
 // GET /shipments - list all shipments for user
 router.get('/shipments', function(req, res) {
     // --- AUTH BLOCK START ---
+    // SMELL: [HIGH] Authentication logic is duplicated across routes instead of being extracted into middleware.
     var token = req.headers['authorization'];
     if (!token) return res.json({ error: 'Unauthorized: missing token' });
     
@@ -111,6 +121,7 @@ router.get('/shipments', function(req, res) {
                     (function(idx) {
                         var ship = shipments[idx].toObject();
                         // Calling DB inside a loop is standard right?
+                        // SMELL: [CRITICAL] Database query inside a loop causes the N+1 query problem and poor scalability.
                         User.findById(ship.userId)
                             .then(function(u) {
                                 ship.user_details = u;
@@ -186,6 +197,7 @@ router.post('/shipments', function(req, res) {
             ...req.body,
             trackingId: trackId,
             userId: req.userId,
+            // SMELL: [MEDIUM] Magic strings reduce maintainability. Use constants or enums instead.
             status: 'pending' // magic string
         });
 
@@ -242,6 +254,7 @@ router.delete('/shipments/:id', function(req, res) {
         // --- AUTH BLOCK END ---
 
         // No permission check! Anyone can delete any shipment if they have a token.
+        // SMELL: [CRITICAL] No authorization check before deletion allows authenticated users to delete any shipment.
         Shipment.findByIdAndDelete(req.params.id)
             .then(function() {
                 res.json({ message: 'Deleted ' + req.params.id });
@@ -267,7 +280,7 @@ router.get('/profile', function(req, res) {
         req.userId = decoded.id;
         req.userRole = decoded.role;
         // --- AUTH BLOCK END ---
-
+        // SMELL: [HIGH] Missing .catch() causes silent promise failures.
         User.findById(req.userId)
             .then(function(user) {
                 res.json(user);
@@ -281,7 +294,7 @@ router.get('/all-users', function(req, res) {
     User.find({}).then(u => res.json(u));
 });
 */
-
+// SMELL: [MEDIUM] Dead code and commented-out routes should be removed from production.
 /*
 router.post('/test-hash', function(req, res) {
     var h = md5(req.body.p);
